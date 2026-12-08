@@ -1,10 +1,25 @@
-/* Offline support: always tries the network first (so GitHub Pages updates show
-   up right away) and falls back to the cached copy when you're offline. */
-const CACHE = 'novacraftz-run-2';
-self.addEventListener('install', e => self.skipWaiting());
-self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== CACHE).map(x => caches.delete(x)))).then(() => self.clients.claim())));
-self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
-  e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(r => { if (r.ok) { const c = r.clone(); caches.open(CACHE).then(x => x.put(e.request, c)); } return r; })
-    .catch(() => caches.match(e.request).then(r => r || caches.match('./index.html'))));
+/* NovaCraftZ sw.js — CLEANUP VERSION
+ * Replaces the old service worker that kept serving a stale copy of the game.
+ * It deletes every saved cache, removes itself, and reloads the page once
+ * so the newest files from GitHub Pages are used.
+ * It has no fetch handler, so it never serves old files again.
+ */
+self.addEventListener('install', function () {
+  self.skipWaiting();
+});
+
+self.addEventListener('activate', function (event) {
+  event.waitUntil((async function () {
+    var keys = await caches.keys();
+    var hadOldCache = keys.length > 0;
+    await Promise.all(keys.map(function (k) { return caches.delete(k); }));
+    await self.registration.unregister();
+
+    // Reload open game tabs only if old cached files were actually removed
+    // (prevents a reload loop).
+    if (hadOldCache) {
+      var clients = await self.clients.matchAll({ type: 'window' });
+      clients.forEach(function (c) { c.navigate(c.url); });
+    }
+  })());
 });
