@@ -2109,5 +2109,43 @@ setInterval(function(){
 },120);
 })();
 </script>
+<script>/* NCZ terrain rescue — build ncz-fix3 */
+(function(){
+var DC=window.DC;if(!DC)return;
+var ios=!!window.__NCZ_IOS,dbg=/[?&]debug/.test(location.search),forceLite=/[?&]lite/.test(location.search);
+var LS={get:function(k){try{return localStorage.getItem(k)}catch(e){return null}},set:function(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+var lite=forceLite||LS.get("ncz_lite")==="1",applied=false,shaderErr=false;
+var VS="attribute float aShade; attribute float aSky; attribute vec4 aTint; attribute float aTile;\n"+
+"varying vec2 vUvRaw; varying float vS; varying vec4 vT; varying float vTile; varying float vDist;\n"+
+"void main(){ vUvRaw=uv; vTile=aTile; vT=aTint; vS=aShade*(0.3+0.7*aSky); vec4 mv=modelViewMatrix*vec4(position,1.0); vDist=length(mv.xyz); gl_Position=projectionMatrix*mv; }";
+var FS="uniform sampler2D map; uniform vec4 tileInfo; uniform float daylight; uniform vec3 fogColor; uniform float fogNear; uniform float fogFar; uniform float opacity; uniform float alphaCut;\n"+
+"varying vec2 vUvRaw; varying float vS; varying vec4 vT; varying float vTile; varying float vDist;\n"+
+"vec2 tileWrap(vec2 r){ if(vTile<0.5) return r; float s=floor(vTile-0.5); vec2 o=vec2(mod(s,tileInfo.x)/tileInfo.x+tileInfo.y,1.0-(floor(s/tileInfo.x)/tileInfo.x+tileInfo.y+tileInfo.z)); return o+fract((r-o)/tileInfo.z)*tileInfo.z; }\n"+
+"void main(){ vec4 t=texture2D(map,tileWrap(vUvRaw)); if(t.a<alphaCut) discard;\n"+
+" if(vT.w>0.0){ float lum=dot(t.rgb,vec3(0.299,0.587,0.114)); t.rgb=mix(t.rgb,vT.rgb*(0.45+0.75*lum),vT.w); }\n"+
+" vec3 col=t.rgb*vS*(0.35+0.65*daylight); col=mix(col,fogColor,smoothstep(fogNear,fogFar*1.3,vDist));\n"+
+" gl_FragColor=vec4(col,(opacity<1.0?opacity:t.a)); }";
+var orig=null;
+function R(){var G=DC.game;return G&&G.render&&G.render.solidMat?G.render:null}
+function apply(on){var r=R();if(!r)return false;
+ if(!orig)orig={vs:r.solidMat.vertexShader,fs:r.solidMat.fragmentShader};
+ [r.solidMat,r.waterMat].forEach(function(m){if(!m)return;m.vertexShader=on?VS:orig.vs;m.fragmentShader=on?FS:orig.fs;m.needsUpdate=true});
+ applied=on;return true}
+var ce=console.error;console.error=function(){try{var m=[].slice.call(arguments).join(" ");if(/Shader Error|WebGLProgram|VALIDATE_STATUS/i.test(m)&&!shaderErr){shaderErr=true;if(!lite){lite=true;LS.set("ncz_lite","1")}}}catch(x){}return ce.apply(console,arguments)};
+setInterval(function(){if(lite!==applied){var r=R();if(r)apply(lite)}},400);
+if(!(ios||dbg))return;
+var hud=document.createElement("div");
+hud.style.cssText="position:fixed;left:4px;top:4px;z-index:2147483646;font:10px/1.25 monospace;color:#9ff;background:rgba(0,0,0,.6);padding:4px 6px;border-radius:6px;pointer-events:auto;white-space:pre;max-width:60vw";
+hud.onclick=function(){lite=!lite;LS.set("ncz_lite",lite?"1":"0")};
+document.body.appendChild(hud);
+setInterval(function(){
+ var G=DC.game,r=R(),w=G&&G.world,ch=0,ms=0,gl="";
+ try{if(w&&w.chunks){ch=w.chunks.size;w.chunks.forEach(function(c){if(c.meshed)for(var i=0;i<c.meshed.length;i++)if(c.meshed[i])ms++})}}catch(e){}
+ try{var rr=r&&r.renderer;if(rr)gl=(rr.capabilities.isWebGL2?"GL2":"GL1")+" max"+rr.capabilities.maxTextureSize}catch(e){}
+ var L=DC.tex&&DC.tex.layout;
+ hud.textContent="ncz-fix3  tap=toggle LITE\nterrain shader: "+(applied?"LITE":"FULL")+(shaderErr?" (full FAILED)":"")+"\nchunks "+ch+"  meshed "+ms+"\natlas "+(L?L.N:"none")+"  "+gl;
+},1000);
+})();
+</script>
 </body>
 </html>
